@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Presupuesto y gastos compartidos</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #f4f6f8; color: #1f2937; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  p.sub { color: #6b7280; margin: 0 0 16px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs button { flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; font-size: 1rem; cursor: pointer; }
+  .tabs button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  input[type="number"], input[type="text"], select { width: 100%; padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 1rem; }
+  input[type="range"] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  button { padding: 10px 14px; border: none; border-radius: 8px; font-size: 1rem; cursor: pointer; }
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-secondary { background: #e5e7eb; color: #1f2937; }
+  .btn-danger { background: #fee2e2; color: #b91c1c; }
+  .amount { font-size: 1.25rem; font-weight: 700; }
+  .pct { color: #6b7280; font-size: .9rem; }
+  .result { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px; margin-top: 12px; }
+  .transfer { font-size: 1.05rem; padding: 6px 0; border-bottom: 1px dashed #d1d5db; }
+  .transfer:last-child { border-bottom: none; }
+  .error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 10px; margin-top: 10px; }
+  .ok { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #e5e7eb; }
+  td.num, th.num { text-align: right; }
+  .small { font-size: .85rem; color: #6b7280; }
+  textarea { width: 100%; min-height: 140px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-family: monospace; font-size: .9rem; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>💰 Presupuesto y gastos compartidos</h1>
+  <p class="sub">Organiza tu dinero y divide gastos sin instalar nada. Todo se guarda en tu navegador, nada se sube a internet.</p>
+
+  <div class="tabs">
+    <button id="tabBudget" class="active" onclick="showTab('budget')">Presupuesto</button>
+    <button id="tabSplit" onclick="showTab('split')">Quién debe a quién</button>
+  </div>
+
+  <!-- ============ PRESUPUESTO ============ -->
+  <div id="panelBudget">
+    <div class="card">
+      <label for="income">Ingreso mensual (MXN)</label>
+      <input type="number" id="income" min="0" step="0.01" value="8000" oninput="onIncomeChange()">
+      <p class="small">Reparte tu ingreso con la regla 50 / 30 / 20 o ajústala con los deslizadores. Los porcentajes siempre suman 100%.</p>
+
+      <label>Necesidades <span class="pct" id="pctNeeds">50%</span></label>
+      <div class="row"><input type="range" id="sliderNeeds" min="0" max="100" value="50" oninput="onSlider('needs')"><span class="amount" id="amtNeeds">$4,000.00</span></div>
+
+      <label>Gustos <span class="pct" id="pctWants">30%</span></label>
+      <div class="row"><input type="range" id="sliderWants" min="0" max="100" value="30" oninput="onSlider('wants')"><span class="amount" id="amtWants">$2,400.00</span></div>
+
+      <label>Ahorro <span class="pct" id="pctSavings">20%</span></label>
+      <div class="row"><input type="range" id="sliderSavings" min="0" max="100" value="20" oninput="onSlider('savings')"><span class="amount" id="amtSavings">$1,600.00</span></div>
+
+      <div class="result" id="budgetResult"></div>
+    </div>
+  </div>
+
+  <!-- ============ DIVIDIR GASTOS ============ -->
+  <div id="panelSplit" class="hidden">
+    <div class="card">
+      <label for="personName">Nombre de la persona</label>
+      <div class="row">
+        <input type="text" id="personName" placeholder="Ej. Ana" maxlength="30">
+        <button class="btn-primary" onclick="addPerson()">Agregar</button>
+      </div>
+      <div id="personError"></div>
+
+      <div id="peopleList"></div>
+
+      <div class="result" id="settleResult"></div>
+
+      <div id="splitActions" class="hidden" style="margin-top:12px">
+        <button class="btn-secondary" onclick="copySummary()">Copiar resumen para WhatsApp</button>
+        <button class="btn-danger" onclick="clearAll()">Borrar todo</button>
+      </div>
+      <div id="copyMsg"></div>
+    </div>
+  </div>
+
+  <!-- ============ RESPALDO ============ -->
+  <div class="card">
+    <h2 style="font-size:1.1rem;margin:0 0 8px">Respaldo</h2>
+    <p class="small">Tus datos se guardan automáticamente en este navegador. Haz una copia por si cambias de equipo.</p>
+    <div class="row">
+      <button class="btn-secondary" onclick="exportJSON()">Exportar JSON</button>
+      <button class="btn-secondary" onclick="document.getElementById('importFile').click()">Importar JSON</button>
+      <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
+    </div>
+    <div id="importMsg"></div>
+  </div>
+
+  <p class="small">Hecho para estudiantes, roomies y viajes. Sin cuentas, sin anuncios, sin nube.</p>
+</div>
+
+<script>
+// === PURE LOGIC START ===
+// Toda la lógica usa centavos enteros para evitar errores de punto flotante.
+function toCents(amount) {
+  return Math.round(Number(amount) * 100);
+}
+function fromCents(cents) {
+  return cents / 100;
+}
+function fmtMXN(cents) {
+  return (cents / 100).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+}
+// Reparte el ingreso según porcentajes; la suma de los montos es exacta al centavo.
+function computeBudget(incomeCents, pNeeds, pWants, pSavings) {
+  var amounts = [pNeeds, pWants, pSavings].map(function (p) {
+    return Math.round(incomeCents * p / 100);
+  });
+  var diff = incomeCents - (amounts[0] + amounts[1] + amounts[2]);
+  if (diff !== 0) {
+    // El ajuste va al rubro más grande para que la suma sea exacta.
+    var idx = amounts.indexOf(Math.max(amounts[0], amounts[1], amounts[2]));
+    amounts[idx] += diff;
+  }
+  return { needs: amounts[0], wants: amounts[1], savings: amounts[2] };
+}
+// Divide un total entre n personas en centavos exactos.
+// Ejemplo: 10000 centavos entre 3 => [3334, 3333, 3333] (suma exacta).
+function computeShares(totalCents, n) {
+  var base = Math.floor(totalCents / n);
+  var remainder = totalCents - base * n;
+  var shares = [];
+  for (var i = 0; i < n; i++) {
+    shares.push(base + (i < remainder ? 1 : 0));
+  }
+  return shares;
+}
+// Calcula las transferencias mínimas para saldar cuentas.
+// balances: [{ name, balanceCents }] donde balance = pagado - parte que le toca.
+// Devuelve [{ from, to, cents }] con el mínimo número de transferencias.
+function settleDebts(balances) {
+  var creditors = [];
+  var debtors = [];
+  balances.forEach(function (b) {
+    if (b.balanceCents > 0) creditors.push({ name: b.name, amount: b.balanceCents });
+    else if (b.balanceCents < 0) debtors.push({ name: b.name, amount: -b.balanceCents });
+  });
+  creditors.sort(function (a, b) { return b.amount - a.amount; });
+  debtors.sort(function (a, b) { return b.amount - a.amount; });
+  var transfers = [];
+  var i = 0, j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    var d = debtors[i], c = creditors[j];
+    var amt = Math.min(d.amount, c.amount);
+    transfers.push({ from: d.name, to: c.name, cents: amt });
+    d.amount -= amt;
+    c.amount -= amt;
+    if (d.amount === 0) i++;
+    if (c.amount === 0) j++;
+  }
+  return transfers;
+}
+// Nombres duplicados (sin importar mayúsculas ni espacios de más).
+function isDuplicateName(names, name) {
+  var norm = String(name).trim().toLowerCase();
+  return names.some(function (n) { return String(n).trim().toLowerCase() === norm; });
+}
+// Valida la estructura de un respaldo importado. Devuelve { ok, error? }.
+function validateState(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'El archivo no es un objeto JSON válido.' };
+  if (typeof obj.income !== 'number' || obj.income < 0) return { ok: false, error: 'El campo "income" falta o no es válido.' };
+  if (!obj.pcts || typeof obj.pcts.needs !== 'number' || typeof obj.pcts.wants !== 'number' || typeof obj.pcts.savings !== 'number') return { ok: false, error: 'Los porcentajes del presupuesto faltan o no son válidos.' };
+  if (obj.pcts.needs + obj.pcts.wants + obj.pcts.savings !== 100) return { ok: false, error: 'Los porcentajes deben sumar 100.' };
+  if (!Array.isArray(obj.people)) return { ok: false, error: 'El campo "people" falta o no es una lista.' };
+  var seen = [];
+  for (var i = 0; i < obj.people.length; i++) {
+    var p = obj.people[i];
+    if (!p || typeof p.name !== 'string' || !p.name.trim()) return { ok: false, error: 'Una persona no tiene nombre válido.' };
+    if (isDuplicateName(seen, p.name)) return { ok: false, error: 'Hay nombres de personas duplicados.' };
+    seen.push(p.name);
+    if (typeof p.paidCents !== 'number' || !isFinite(p.paidCents) || p.paidCents < 0) return { ok: false, error: 'El monto pagado de "' + p.name + '" no es válido.' };
+  }
+  return { ok: true };
+}
+// Texto plano del resumen, listo para pegar en WhatsApp.
+function buildWhatsAppSummary(people, transfers, totalCents) {
+  var lines = ['💰 Gastos compartidos'];
+  lines.push('Total gastado: ' + fmtMXN(totalCents));
+  people.forEach(function (p) {
+    lines.push('- ' + p.name + ' pagó ' + fmtMXN(p.paidCents));
+  });
+  if (transfers.length === 0) {
+    lines.push('✅ Ya están a mano, nadie debe nada.');
+  } else {
+    lines.push('Para saldar cuentas:');
+    transfers.forEach(function (t) {
+      lines.push('👉 ' + t.from + ' le transfiere ' + fmtMXN(t.cents) + ' a ' + t.to);
+    });
+  }
+  return lines.join('\n');
+}
+// === PURE LOGIC END ===
+
+// ---------- Estado y persistencia ----------
+var LS_KEY = 'presupuesto-gastos-v1';
+var state = { income: 8000, pcts: { needs: 50, wants: 30, savings: 20 }, people: [] };
+
+function saveState() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { /* almacenamiento no disponible */ }
+}
+function loadState() {
+  try {
+    var raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    var parsed = JSON.parse(raw);
+    var check = validateState(parsed);
+    if (check.ok) state = parsed;
+  } catch (e) { /* respaldo corrupto: se ignora y se usa el estado inicial */ }
+}
+
+// ---------- Presupuesto ----------
+function onIncomeChange() {
+  var v = parseFloat(document.getElementById('income').value);
+  state.income = isFinite(v) && v >= 0 ? v : 0;
+  renderBudget();
+  saveState();
+}
+function onSlider(which) {
+  var n = parseInt(document.getElementById('sliderNeeds').value, 10);
+  var w = parseInt(document.getElementById('sliderWants').value, 10);
+  var s = parseInt(document.getElementById('sliderSavings').value, 10);
+  var vals = { needs: n, wants: w, savings: s };
+  var others = ['needs', 'wants', 'savings'].filter(function (k) { return k !== which; });
+  // Rebalancea para que los tres sumen 100: el excedente o faltante se reparte entre los otros dos.
+  var sum = vals.needs + vals.wants + vals.savings;
+  var diff = 100 - sum;
+  if (diff !== 0) {
+    var first = others[0], second = others[1];
+    var take = Math.min(Math.max(vals[first] + diff, 0), 100) - vals[first];
+    vals[first] += take;
+    var rest = diff - take;
+    vals[second] = Math.min(Math.max(vals[second] + rest, 0), 100);
+    // Si el segundo se topó con un límite, el primero absorbe lo que falte.
+    var sum2 = vals.needs + vals.wants + vals.savings;
+    if (sum2 !== 100) vals[first] = Math.min(Math.max(vals[first] + (100 - sum2), 0), 100);
+  }
+  state.pcts = vals;
+  document.getElementById('sliderNeeds').value = vals.needs;
+  document.getElementById('sliderWants').value = vals.wants;
+  document.getElementById('sliderSavings').value = vals.savings;
+  renderBudget();
+  saveState();
+}
+function renderBudget() {
+  var incomeCents = toCents(state.income);
+  var b = computeBudget(incomeCents, state.pcts.needs, state.pcts.wants, state.pcts.savings);
+  document.getElementById('pctNeeds').textContent = state.pcts.needs + '%';
+  document.getElementById('pctWants').textContent = state.pcts.wants + '%';
+  document.getElementById('pctSavings').textContent = state.pcts.savings + '%';
+  document.getElementById('amtNeeds').textContent = fmtMXN(b.needs);
+  document.getElementById('amtWants').textContent = fmtMXN(b.wants);
+  document.getElementById('amtSavings').textContent = fmtMXN(b.savings);
+  document.getElementById('budgetResult').innerHTML =
+    'Con <b>' + fmtMXN(incomeCents) + '</b> al mes: ' +
+    'Necesidades <b>' + fmtMXN(b.needs) + '</b> · ' +
+    'Gustos <b>' + fmtMXN(b.wants) + '</b> · ' +
+    'Ahorro <b>' + fmtMXN(b.savings) + '</b>';
+}
+
+// ---------- Dividir gastos ----------
+function addPerson() {
+  var input = document.getElementById('personName');
+  var err = document.getElementById('personError');
+  var name = input.value.trim();
+  err.innerHTML = '';
+  if (!name) { err.innerHTML = '<div class="error">Escribe un nombre.</div>'; return; }
+  if (isDuplicateName(state.people.map(function (p) { return p.name; }), name)) {
+    err.innerHTML = '<div class="error">Ese nombre ya existe. Usa otro nombre o agrega un apellido.</div>';
+    return;
+  }
+  state.people.push({ name: name, paidCents: 0 });
+  input.value = '';
+  input.focus();
+  renderSplit();
+  saveState();
+}
+function removePerson(idx) {
+  state.people.splice(idx, 1);
+  renderSplit();
+  saveState();
+}
+function onPaidChange(idx, value) {
+  var v = parseFloat(value);
+  var err = document.getElementById('personError');
+  err.innerHTML = '';
+  if (!isFinite(v) || v < 0) {
+    err.innerHTML = '<div class="error">El monto debe ser un número mayor o igual a 0.</div>';
+    return;
+  }
+  state.people[idx].paidCents = toCents(v);
+  renderSplit();
+  saveState();
+}
+function renderSplit() {
+  var list = document.getElementById('peopleList');
+  var res = document.getElementById('settleResult');
+  var actions = document.getElementById('splitActions');
+  if (state.people.length === 0) {
+    list.innerHTML = '<p class="small">Agrega a las personas del grupo y anota cuánto pagó cada una.</p>';
+    res.innerHTML = '';
+    actions.classList.add('hidden');
+    return;
+  }
+  var html = '<table><tr><th>Persona</th><th class="num">Pagó (MXN)</th><th></th></tr>';
+  state.people.forEach(function (p, i) {
+    html += '<tr><td>' + escapeHtml(p.name) + '</td>' +
+      '<td class="num"><input type="number" min="0" step="0.01" style="width:130px;text-align:right" value="' + fromCents(p.paidCents).toFixed(2) + '" onchange="onPaidChange(' + i + ', this.value)"></td>' +
+      '<td><button class="btn-danger" onclick="removePerson(' + i + ')">✕</button></td></tr>';
+  });
+  html += '</table>';
+  list.innerHTML = html;
+
+  var totalCents = state.people.reduce(function (a, p) { return a + p.paidCents; }, 0);
+  var shares = computeShares(totalCents, state.people.length);
+  var balances = state.people.map(function (p, i) {
+    return { name: p.name, balanceCents: p.paidCents - shares[i] };
+  });
+  var transfers = settleDebts(balances);
+  var shareEach = fmtMXN(shares[0]);
+  var out = '<b>Total gastado:</b> ' + fmtMXN(totalCents) + ' · <b>A cada quien le toca:</b> ' + shareEach + '<br><br>';
+  if (transfers.length === 0) {
+    out += '✅ Ya están a mano, nadie debe nada.';
+  } else {
+    transfers.forEach(function (t) {
+      out += '<div class="transfer">👉 <b>' + escapeHtml(t.from) + '</b> le transfiere <b>' + fmtMXN(t.cents) + '</b> a <b>' + escapeHtml(t.to) + '</b></div>';
+    });
+  }
+  res.innerHTML = out;
+  actions.classList.remove('hidden');
+}
+function copySummary() {
+  var totalCents = state.people.reduce(function (a, p) { return a + p.paidCents; }, 0);
+  var shares = computeShares(totalCents, state.people.length);
+  var balances = state.people.map(function (p, i) {
+    return { name: p.name, balanceCents: p.paidCents - shares[i] };
+  });
+  var transfers = settleDebts(balances);
+  var text = buildWhatsAppSummary(state.people, transfers, totalCents);
+  var done = function () { document.getElementById('copyMsg').innerHTML = '<div class="ok">Resumen copiado, ya lo puedes pegar en WhatsApp.</div>'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+  } else { fallbackCopy(text); done(); }
+}
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+}
+function clearAll() {
+  if (!confirm('¿Borrar a todas las personas y sus gastos?')) return;
+  state.people = [];
+  renderSplit();
+  saveState();
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+// ---------- Respaldo ----------
+function exportJSON() {
+  var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'presupuesto-gastos-respaldo.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+function importJSON(event) {
+  var file = event.target.files[0];
+  var msg = document.getElementById('importMsg');
+  msg.innerHTML = '';
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var parsed;
+    try {
+      parsed = JSON.parse(reader.result);
+    } catch (e) {
+      msg.innerHTML = '<div class="error">El archivo no es un JSON válido o está corrupto.</div>';
+      return;
+    }
+    var check = validateState(parsed);
+    if (!check.ok) {
+      msg.innerHTML = '<div class="error">No se pudo importar: ' + escapeHtml(check.error) + '</div>';
+      return;
+    }
+    state = parsed;
+    document.getElementById('income').value = state.income;
+    document.getElementById('sliderNeeds').value = state.pcts.needs;
+    document.getElementById('sliderWants').value = state.pcts.wants;
+    document.getElementById('sliderSavings').value = state.pcts.savings;
+    renderBudget();
+    renderSplit();
+    saveState();
+    msg.innerHTML = '<div class="ok">Respaldo importado correctamente.</div>';
+  };
+  reader.onerror = function () {
+    msg.innerHTML = '<div class="error">No se pudo leer el archivo.</div>';
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ---------- Pestañas e inicio ----------
+function showTab(which) {
+  document.getElementById('tabBudget').classList.toggle('active', which === 'budget');
+  document.getElementById('tabSplit').classList.toggle('active', which === 'split');
+  document.getElementById('panelBudget').classList.toggle('hidden', which !== 'budget');
+  document.getElementById('panelSplit').classList.toggle('hidden', which !== 'split');
+}
+loadState();
+document.getElementById('income').value = state.income;
+document.getElementById('sliderNeeds').value = state.pcts.needs;
+document.getElementById('sliderWants').value = state.pcts.wants;
+document.getElementById('sliderSavings').value = state.pcts.savings;
+renderBudget();
+renderSplit();
+</script>
+</body>
+</html>
